@@ -4,24 +4,23 @@ const MONTHS = [
   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
 ];
 
-const CATEGORIES = ["البيت", "كريم", "طارق"];
-const CAT_CLASSES = {
-  "البيت": "cat-home",
-  "كريم": "cat-karim",
-  "طارق": "cat-tareq"
-};
-
-const STORAGE_KEY = "masroufi_expenses_v1"; // نفس المفتاح للحفاظ على البيانات القديمة
+const DEFAULT_CATEGORIES = ["البيت", "كريم", "طارق"];
+const STORAGE_KEY = "masroufi_expenses_v1";
+const CATEGORIES_KEY = "masroufi_categories_v1";
 const THEME_KEY = "masroufi_theme";
 
 let expenses = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+let categories = JSON.parse(localStorage.getItem(CATEGORIES_KEY)) || [...DEFAULT_CATEGORIES];
+if (!Array.isArray(categories) || categories.length === 0) {
+  categories = [...DEFAULT_CATEGORIES];
+}
 
 const today = new Date();
 let selectedYear = today.getFullYear();
 let selectedMonth = today.getMonth();
 
-let selectedCategory = "البيت"; // الصنف المختار للإضافة
-let activeFilter = "الكل";      // الفلتر النشط للعرض
+let selectedCategory = categories[0];
+let activeFilter = "الكل";
 let editingId = null;
 let lastDeleted = null;
 let undoTimer = null;
@@ -60,6 +59,10 @@ function saveExpenses() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
 }
 
+function saveCategories() {
+  localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories));
+}
+
 function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
@@ -67,7 +70,17 @@ function escapeHtml(text) {
 }
 
 function getCategory(item) {
-  return CATEGORIES.includes(item.category) ? item.category : "البيت";
+  return item.category && item.category.trim() ? item.category : categories[0];
+}
+
+function getCatClass(cat) {
+  const idx = categories.indexOf(cat);
+  const colorIndex = idx >= 0 ? idx % 6 : 0;
+  return `cat-c${colorIndex}`;
+}
+
+function formatShort(num) {
+  return Number.isInteger(num) ? num : num.toFixed(2);
 }
 
 function setPickerCategory(cat) {
@@ -85,7 +98,94 @@ function cancelEditMode() {
   amountInput.value = "";
 }
 
+// إضافة تصنيف جديد
+function addNewCategory() {
+  const input = prompt("اكتب اسم التصنيف أو الشخص الجديد:");
+  if (!input) return;
+
+  const cleanName = input.trim();
+  if (!cleanName || cleanName === "الكل") return;
+
+  if (!categories.includes(cleanName)) {
+    categories.push(cleanName);
+    saveCategories();
+  }
+
+  selectedCategory = cleanName;
+  renderCategoryPicker();
+  renderExpenses();
+
+  const activePill = categoryPicker.querySelector(".cat-pill.active");
+  if (activePill) {
+    activePill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }
+}
+
+// حذف تصنيف مضاف مع نقل مصاريفه تلقائياً إلى "البيت"
+function deleteCategory(cat) {
+  if (DEFAULT_CATEGORIES.includes(cat)) return;
+
+  const count = expenses.filter(item => item.category === cat).length;
+  const msg = count > 0
+    ? `هل تريد حذف تصنيف "${cat}"؟\nسيتم نقل الـ ${count} بنود المسجلة تحته إلى تصنيف "البيت" تلقائياً حتى لا تضيع بياناتك.`
+    : `هل تريد حذف تصنيف "${cat}"؟`;
+
+  if (!confirm(msg)) return;
+
+  if (count > 0) {
+    expenses.forEach(item => {
+      if (item.category === cat) item.category = DEFAULT_CATEGORIES[0];
+    });
+    saveExpenses();
+  }
+
+  categories = categories.filter(c => c !== cat);
+  saveCategories();
+
+  if (selectedCategory === cat) selectedCategory = categories[0];
+  if (activeFilter === cat) activeFilter = "الكل";
+
+  renderApp();
+}
+
 // 4. دوال العرض والتحديث
+function renderCategoryPicker() {
+  categoryPicker.innerHTML = "";
+
+  categories.forEach(cat => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `cat-pill ${selectedCategory === cat ? "active" : ""}`;
+    btn.dataset.cat = cat;
+
+    const label = document.createElement("span");
+    label.textContent = cat === "البيت" ? `🏠 ${cat}` : `👤 ${cat}`;
+    btn.appendChild(label);
+
+    // إضافة علامة × للتصنيفات المضافة فقط
+    if (!DEFAULT_CATEGORIES.includes(cat)) {
+      const delSpan = document.createElement("span");
+      delSpan.className = "cat-del-btn";
+      delSpan.dataset.delCat = cat;
+      delSpan.title = "حذف التصنيف";
+      delSpan.textContent = "×";
+      btn.appendChild(delSpan);
+    }
+
+    categoryPicker.appendChild(btn);
+  });
+
+  // زر البلس لإضافة تصنيف جديد
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "add-cat-btn";
+  addBtn.title = "إضافة تصنيف جديد";
+  addBtn.setAttribute("aria-label", "إضافة تصنيف جديد");
+  addBtn.textContent = "+";
+  addBtn.addEventListener("click", addNewCategory);
+  categoryPicker.appendChild(addBtn);
+}
+
 function renderMonths() {
   monthsBar.innerHTML = "";
   MONTHS.forEach((name, index) => {
@@ -107,28 +207,24 @@ function renderMonths() {
   }
 }
 
-function formatShort(num) {
-  return Number.isInteger(num) ? num : num.toFixed(2);
-}
-
 function renderExpenses() {
   const currentKey = getMonthKey(selectedYear, selectedMonth);
   const monthItems = expenses.filter(item => item.monthKey === currentKey);
 
-  // حساب مجموع كل صنف + المجموع الكلي للشهر
-  const catTotals = { "البيت": 0, "كريم": 0, "طارق": 0 };
+  const catTotals = {};
+  categories.forEach(cat => { catTotals[cat] = 0; });
   let monthTotal = 0;
 
   monthItems.forEach(item => {
     const cat = getCategory(item);
+    if (catTotals[cat] === undefined) catTotals[cat] = 0;
     catTotals[cat] += item.amount;
     monthTotal += item.amount;
   });
 
-  // بناء التبويبات الأربعة: الكل + الأصناف الثلاثة
   const filterTabs = [
     { name: "الكل", total: monthTotal },
-    ...CATEGORIES.map(cat => ({ name: cat, total: catTotals[cat] }))
+    ...categories.map(cat => ({ name: cat, total: catTotals[cat] }))
   ];
 
   categoryTotalsEl.innerHTML = "";
@@ -137,12 +233,11 @@ function renderExpenses() {
     box.type = "button";
     box.className = `cat-total-box ${activeFilter === tab.name ? "active" : ""}`;
     box.innerHTML = `
-      <span class="cat-total-name">${tab.name}</span>
+      <span class="cat-total-name">${escapeHtml(tab.name)}</span>
       <span class="cat-total-val">${formatShort(tab.total)} ₪</span>
     `;
     box.addEventListener("click", () => {
       activeFilter = tab.name;
-      // مزامنة تلقائية مع شريط الإضافة إذا لم يكن في وضع التعديل
       if (tab.name !== "الكل" && editingId === null) {
         setPickerCategory(tab.name);
       }
@@ -151,7 +246,6 @@ function renderExpenses() {
     categoryTotalsEl.appendChild(box);
   });
 
-  // فلترة القائمة المعروضة حسب التبويب المختار
   const displayed = activeFilter === "الكل"
     ? monthItems
     : monthItems.filter(item => getCategory(item) === activeFilter);
@@ -167,7 +261,7 @@ function renderExpenses() {
   if (displayed.length === 0) {
     const label = activeFilter === "الكل"
       ? `لا توجد مصاريف مسجلة في ${MONTHS[selectedMonth]} ${selectedYear}.`
-      : `لا توجد مصاريف لصنف "${activeFilter}" في ${MONTHS[selectedMonth]}.`;
+      : `لا توجد مصاريف لصنف "${escapeHtml(activeFilter)}" في ${MONTHS[selectedMonth]}.`;
     expensesListEl.innerHTML = `
       <div class="empty-state">
         ${label}<br>
@@ -186,7 +280,7 @@ function renderExpenses() {
       <div class="expense-info" data-id="${item.id}">
         <div class="expense-title">${escapeHtml(item.title)}</div>
         <div class="expense-meta">
-          <span class="cat-badge ${CAT_CLASSES[cat]}">${cat}</span>
+          <span class="cat-badge ${getCatClass(cat)}">${escapeHtml(cat)}</span>
           <span class="expense-date">${item.date}</span>
         </div>
       </div>
@@ -200,12 +294,20 @@ function renderExpenses() {
 }
 
 function renderApp() {
+  renderCategoryPicker();
   renderMonths();
   renderExpenses();
 }
 
-// 5. اختيار الصنف في شريط الإضافة
+// 5. اختيار الصنف أو حذف تصنيف مضاف
 categoryPicker.addEventListener("click", (e) => {
+  const delBtn = e.target.closest(".cat-del-btn");
+  if (delBtn) {
+    e.stopPropagation();
+    deleteCategory(delBtn.dataset.delCat);
+    return;
+  }
+
   const pill = e.target.closest(".cat-pill");
   if (!pill) return;
   setPickerCategory(pill.dataset.cat);
@@ -303,7 +405,7 @@ undoBtn.addEventListener("click", () => {
   renderExpenses();
 });
 
-// 8. تصدير ملف إكسل (CSV بترميز عربي سليم UTF-8 BOM)
+// 8. تصدير ملف إكسل (CSV)
 function csvEscape(value) {
   const str = String(value ?? "");
   return `"${str.replace(/"/g, '""')}"`;
@@ -324,7 +426,6 @@ exportBtn.addEventListener("click", () => {
     item.amount
   ].join(","));
 
-  // \uFEFF هو مفتاح دعم اللغة العربية في برنامج إكسل
   const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -338,7 +439,7 @@ exportBtn.addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
-// استعادة نسخة احتياطية (يدعم ملف الإكسل CSV والـ JSON القديم)
+// استعادة نسخة احتياطية مع اكتشاف الأصناف الجديدة تلقائياً
 importBtn.addEventListener("click", () => {
   importFile.click();
 });
@@ -379,7 +480,6 @@ importFile.addEventListener("change", (e) => {
         imported = JSON.parse(text);
       } else {
         const lines = text.split(/\r?\n/).filter(l => l.trim() !== "");
-        // تخطي سطر العناوين الأول
         for (let i = 1; i < lines.length; i++) {
           const cols = parseCsvLine(lines[i]);
           if (cols.length < 5) continue;
@@ -389,7 +489,7 @@ importFile.addEventListener("change", (e) => {
             id: Date.now() + i,
             date: cols[0],
             monthKey: cols[1],
-            category: CATEGORIES.includes(cols[2]) ? cols[2] : "البيت",
+            category: cols[2] || categories[0],
             title: cols[3],
             amount: amount
           });
@@ -402,6 +502,14 @@ importFile.addEventListener("change", (e) => {
       }
 
       if (confirm(`تم العثور على ${imported.length} بند. هل تريد استبدال البيانات الحالية بهذه النسخة؟`)) {
+        imported.forEach(item => {
+          const cat = item.category && item.category.trim();
+          if (cat && cat !== "الكل" && !categories.includes(cat)) {
+            categories.push(cat);
+          }
+        });
+        saveCategories();
+
         expenses = imported;
         saveExpenses();
         cancelEditMode();

@@ -1,0 +1,333 @@
+/* 1. متغيرات الألوان: هنا بنعرّف ألوان الوضع النهاري مرة واحدة */
+:root {
+  --bg-main: #f4f6f8;
+  --bg-card: #ffffff;
+  --primary: #0f766e;       /* أخضر زمردي هادئ */
+  --primary-light: #ccfbf1;
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+  --border: #e2e8f0;
+  --danger: #ef4444;
+  --shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+/* ألوان الوضع الليلي: بنغيّر نفس المتغيرات فقط! */
+[data-theme="dark"] {
+  --bg-main: #0f172a;
+  --bg-card: #1e293b;
+  --primary: #14b8a6;
+  --primary-light: #134e4a;
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --border: #334155;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* 2. تصفير الإعدادات الافتراضية وتثبيت هيكل التطبيق */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent; /* إزالة الوميض الأزرق عند اللمس */
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  height: 100dvh; /* ارتفاع الشاشة الفعلي في الجوال */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* نمنع تمرير الصفحة كاملة ونحصره في القائمة فقط */
+  transition: background-color 0.25s, color 0.25s;
+}
+
+/* 3. الرأس الثابت (Header) */
+.app-header {
+  background-color: var(--bg-card);
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  z-index: 10;
+}
+
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.year-selector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.year-selector button,
+.header-actions button {
+  background: var(--bg-main);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 4. شريط الشهور القابل للتمرير أفقياً */
+.months-bar {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 12px;
+  scrollbar-width: none; /* إخفاء شريط التمرير في فايرفوكس */
+}
+
+.months-bar::-webkit-scrollbar {
+  display: none; /* إخفاء شريط التمرير في كروم وسفاري */
+}
+
+.month-btn {
+  flex-shrink: 0; /* منع انضغاط أسماء الشهور */
+  padding: 7px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--bg-main);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.month-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+/* 5. بطاقة ملخص الشهر */
+.summary-card {
+  background: linear-gradient(135deg, var(--primary), #115e59);
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 14px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.summary-label {
+  font-size: 0.85rem;
+  opacity: 0.9;
+}
+
+.summary-card h1 {
+  font-size: 1.65rem;
+  margin-top: 2px;
+  letter-spacing: 0.5px;
+}
+
+.summary-count {
+  background: rgba(255, 255, 255, 0.18);
+  padding: 6px 12px;
+  border-radius: 10px;
+  text-align: center;
+  min-width: 60px;
+}
+
+.summary-count span {
+  display: block;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.summary-count small {
+  font-size: 0.75rem;
+  opacity: 0.9;
+}
+
+/* 6. منطقة البوكسات (الوحيدة التي تتحرك بالتمرير) */
+.expenses-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px 80px; /* مساحة سفلية عشان آخر بوكس ما ينغطى */
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.empty-state {
+  text-align: center;
+  color: var(--text-muted);
+  margin-top: 40px;
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+/* تصميم البوكس الواحد (البطاقة) */
+.expense-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  box-shadow: var(--shadow);
+  transition: transform 0.15s;
+}
+
+.expense-info {
+  flex: 1;
+  cursor: pointer; /* للتعديل عند الضغط */
+}
+
+.expense-title {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 3px;
+  word-break: break-word;
+}
+
+.expense-date {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.expense-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.expense-amount {
+  background: var(--primary-light);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 5px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .expense-amount {
+  color: #5eead4;
+}
+
+.delete-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1.15rem;
+  padding: 6px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.delete-btn:active {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--danger);
+}
+
+/* 7. شريط التراجع (Undo Toast) */
+.undo-toast {
+  position: fixed;
+  bottom: 78px;
+  left: 16px;
+  right: 16px;
+  background: #1e293b;
+  color: #ffffff;
+  padding: 12px 16px;
+  border-radius: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  z-index: 20;
+}
+
+.undo-toast.hidden {
+  display: none;
+}
+
+#undoBtn {
+  background: var(--primary);
+  color: #ffffff;
+  border: none;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 8. شريط الإضافة السريع (أسفل الشاشة في منطقة الإبهام) */
+.add-bar {
+  background: var(--bg-card);
+  border-top: 1px solid var(--border);
+  padding: 10px 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  z-index: 15;
+}
+
+.add-bar input {
+  background: var(--bg-main);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 12px;
+  font-size: 0.95rem;
+  outline: none;
+  font-family: inherit;
+}
+
+.add-bar input:focus {
+  border-color: var(--primary);
+}
+
+#titleInput {
+  flex: 2; /* يأخذ ثلثي المساحة */
+  min-width: 0;
+}
+
+#amountInput {
+  flex: 1; /* يأخذ ثلث المساحة */
+  min-width: 0;
+  text-align: center;
+}
+
+#submitBtn {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: none;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 1.6rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#submitBtn:active {
+  transform: scale(0.95);
+}

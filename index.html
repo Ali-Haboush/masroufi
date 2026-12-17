@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f766e">
+  <title>مصاريفي</title>
+  <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- 1. الرأس الثابت: السنة، الأزرار السريعة، شريط الشهور، وملخص الشهر -->
+  <header class="app-header">
+    <div class="top-bar">
+      <div class="year-selector">
+        <button id="prevYearBtn" aria-label="السنة السابقة">‹</button>
+        <span id="currentYear">2026</span>
+        <button id="nextYearBtn" aria-label="السنة التالية">›</button>
+      </div>
+
+      <div class="header-actions">
+        <button id="exportBtn" title="نسخ احتياطي">⬇️</button>
+        <button id="importBtn" title="استعادة نسخة">⬆️</button>
+        <input type="file" id="importFile" accept=".json" hidden>
+        <button id="themeToggle" title="الوضع الليلي">🌙</button>
+      </div>
+    </div>
+
+    <!-- شريط الشهور: سنقوم بتوليده ديناميكياً بالـ JS -->
+    <nav id="monthsBar" class="months-bar" aria-label="شهور السنة"></nav>
+
+    <!-- بطاقة ملخص الشهر -->
+    <section class="summary-card">
+      <div>
+        <span class="summary-label">إجمالي <strong id="selectedMonthName">ديسمبر</strong></span>
+        <h1 id="totalAmount">0.00 ₪</h1>
+      </div>
+      <div class="summary-count">
+        <span id="itemsCount">0</span>
+        <small>عملية</small>
+      </div>
+    </section>
+  </header>
+
+  <!-- 2. المنطقة الوسطى: قائمة البوكسات -->
+  <main id="expensesList" class="expenses-list">
+    <!-- البوكسات ستظهر هنا عبر الجافاسكربت -->
+  </main>
+
+  <!-- 3. شريط التراجع (يظهر مؤقتاً عند الحذف) -->
+  <div id="undoToast" class="undo-toast hidden">
+    <span>تم حذف البند</span>
+    <button id="undoBtn">تراجع</button>
+  </div>
+
+  <!-- 4. شريط الإضافة السريع (في منطقة الإبهام أسفل الشاشة) -->
+  <form id="expenseForm" class="add-bar">
+    <input 
+      type="text" 
+      id="titleInput" 
+      placeholder="شو صرفت؟ (لحمة، مواصلات...)" 
+      required 
+      autocomplete="off"
+    >
+    <input 
+      type="number" 
+      id="amountInput" 
+      placeholder="المبلغ" 
+      inputmode="decimal" 
+      step="any" 
+      min="0.01" 
+      required
+    >
+    <button type="submit" id="submitBtn" aria-label="إضافة">+</button>
+  </form>
+
+  <script src="app.js"></script>
+</body>
+</html>

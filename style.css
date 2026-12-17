@@ -468,3 +468,60 @@ body {
   background: rgba(255, 255, 255, 0.28);
   color: #ffffff;
 }
+
+/* إخفاء شريط مجاميع الأصناف تلقائياً إذا كان فارغاً */
+.category-totals:empty {
+  display: none;
+}
+
+/* تنسيق الزر العريض لإضافة أول تصنيف (عندما تكون التصنيفات فارغة) */
+.add-cat-btn.wide {
+  flex: 1;
+  height: 36px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  gap: 6px;
+}
+
+/* شارة محايدة لتصنيف "عام" */
+.cat-badge.cat-general {
+  background: var(--bg-main);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+/* بطاقة الترحيب للمستخدم الجديد */
+.welcome-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 18px;
+  margin-top: 12px;
+  box-shadow: var(--shadow);
+  line-height: 1.75;
+}
+
+.welcome-card h3 {
+  font-size: 1.05rem;
+  color: var(--primary);
+  margin-bottom: 8px;
+}
+
+.welcome-card p {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.welcome-card ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: var(--text-main);
+}
+
+.welcome-card li strong {
+  color: var(--primary);
+}

@@ -4,22 +4,48 @@ const MONTHS = [
   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
 ];
 
-const DEFAULT_CATEGORIES = ["البيت", "كريم", "طارق"];
+const DEFAULT_CATEGORY = "عام";
 const STORAGE_KEY = "masroufi_expenses_v1";
 const CATEGORIES_KEY = "masroufi_categories_v1";
 const THEME_KEY = "masroufi_theme";
 
 let expenses = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-let categories = JSON.parse(localStorage.getItem(CATEGORIES_KEY)) || [...DEFAULT_CATEGORIES];
-if (!Array.isArray(categories) || categories.length === 0) {
-  categories = [...DEFAULT_CATEGORIES];
+
+// تهيئة ذكية للتصنيفات: فاضية للمستخدم الجديد، ومحفوظة للمستخدم القديم (مثل كريم)
+function loadCategories() {
+  const saved = localStorage.getItem(CATEGORIES_KEY);
+  if (saved !== null) {
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {}
+  }
+
+  // إذا كان لدى المستخدم مصاريف قديمة قبل هذا التحديث، نستخرج تصنيفاتها تلقائياً
+  if (expenses.length > 0) {
+    const recovered = [];
+    expenses.forEach(item => {
+      const cat = item.category && item.category.trim();
+      if (cat && cat !== "الكل" && cat !== DEFAULT_CATEGORY && !recovered.includes(cat)) {
+        recovered.push(cat);
+      }
+    });
+    if (recovered.length > 0) {
+      localStorage.setItem(CATEGORIES_KEY, JSON.stringify(recovered));
+      return recovered;
+    }
+  }
+
+  return []; // مستخدم جديد: يبدأ بدون تصنيفات
 }
+
+let categories = loadCategories();
 
 const today = new Date();
 let selectedYear = today.getFullYear();
 let selectedMonth = today.getMonth();
 
-let selectedCategory = categories[0];
+let selectedCategory = categories.length > 0 ? categories[0] : DEFAULT_CATEGORY;
 let activeFilter = "الكل";
 let editingId = null;
 let lastDeleted = null;
@@ -70,10 +96,11 @@ function escapeHtml(text) {
 }
 
 function getCategory(item) {
-  return item.category && item.category.trim() ? item.category : categories[0];
+  return item.category && item.category.trim() ? item.category : DEFAULT_CATEGORY;
 }
 
 function getCatClass(cat) {
+  if (cat === DEFAULT_CATEGORY) return "cat-general";
   const idx = categories.indexOf(cat);
   const colorIndex = idx >= 0 ? idx % 6 : 0;
   return `cat-c${colorIndex}`;
@@ -96,15 +123,17 @@ function cancelEditMode() {
   submitBtn.style.background = "";
   titleInput.value = "";
   amountInput.value = "";
+  selectedCategory = categories.length > 0 ? categories[0] : DEFAULT_CATEGORY;
+  setPickerCategory(selectedCategory);
 }
 
 // إضافة تصنيف جديد
 function addNewCategory() {
-  const input = prompt("اكتب اسم التصنيف أو الشخص الجديد:");
+  const input = prompt("اكتب اسم التصنيف الجديد (مثلاً: البيت، مواصلات، شخصي):");
   if (!input) return;
 
   const cleanName = input.trim();
-  if (!cleanName || cleanName === "الكل") return;
+  if (!cleanName || cleanName === "الكل" || cleanName === DEFAULT_CATEGORY) return;
 
   if (!categories.includes(cleanName)) {
     categories.push(cleanName);
@@ -121,20 +150,18 @@ function addNewCategory() {
   }
 }
 
-// حذف تصنيف مضاف مع نقل مصاريفه تلقائياً إلى "البيت"
+// حذف أي تصنيف مع نقل مصاريفه تلقائياً إلى "عام"
 function deleteCategory(cat) {
-  if (DEFAULT_CATEGORIES.includes(cat)) return;
-
   const count = expenses.filter(item => item.category === cat).length;
   const msg = count > 0
-    ? `هل تريد حذف تصنيف "${cat}"؟\nسيتم نقل الـ ${count} بنود المسجلة تحته إلى تصنيف "البيت" تلقائياً حتى لا تضيع بياناتك.`
+    ? `هل تريد حذف تصنيف "${cat}"؟\nسيتم نقل الـ ${count} بنود المسجلة تحته إلى "${DEFAULT_CATEGORY}" تلقائياً حتى لا تضيع بياناتك.`
     : `هل تريد حذف تصنيف "${cat}"؟`;
 
   if (!confirm(msg)) return;
 
   if (count > 0) {
     expenses.forEach(item => {
-      if (item.category === cat) item.category = DEFAULT_CATEGORIES[0];
+      if (item.category === cat) item.category = DEFAULT_CATEGORY;
     });
     saveExpenses();
   }
@@ -142,8 +169,12 @@ function deleteCategory(cat) {
   categories = categories.filter(c => c !== cat);
   saveCategories();
 
-  if (selectedCategory === cat) selectedCategory = categories[0];
-  if (activeFilter === cat) activeFilter = "الكل";
+  if (selectedCategory === cat) {
+    selectedCategory = categories.length > 0 ? categories[0] : DEFAULT_CATEGORY;
+  }
+  if (activeFilter === cat) {
+    activeFilter = "الكل";
+  }
 
   renderApp();
 }
@@ -152,6 +183,18 @@ function deleteCategory(cat) {
 function renderCategoryPicker() {
   categoryPicker.innerHTML = "";
 
+  // إذا لم يضف المستخدم أي تصنيف بعد: نعرض الزر العريض الواضح
+  if (categories.length === 0) {
+    const wideAddBtn = document.createElement("button");
+    wideAddBtn.type = "button";
+    wideAddBtn.className = "add-cat-btn wide";
+    wideAddBtn.textContent = "+ إضافة تصنيف جديد (اختياري)";
+    wideAddBtn.addEventListener("click", addNewCategory);
+    categoryPicker.appendChild(wideAddBtn);
+    return;
+  }
+
+  // إذا وجدت تصنيفات: نعرضها كلها مع إمكانية حذف أي واحد منها + زر الإضافة
   categories.forEach(cat => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -159,23 +202,19 @@ function renderCategoryPicker() {
     btn.dataset.cat = cat;
 
     const label = document.createElement("span");
-    label.textContent = cat === "البيت" ? `🏠 ${cat}` : `👤 ${cat}`;
+    label.textContent = `🏷️ ${cat}`;
     btn.appendChild(label);
 
-    // إضافة علامة × للتصنيفات المضافة فقط
-    if (!DEFAULT_CATEGORIES.includes(cat)) {
-      const delSpan = document.createElement("span");
-      delSpan.className = "cat-del-btn";
-      delSpan.dataset.delCat = cat;
-      delSpan.title = "حذف التصنيف";
-      delSpan.textContent = "×";
-      btn.appendChild(delSpan);
-    }
+    const delSpan = document.createElement("span");
+    delSpan.className = "cat-del-btn";
+    delSpan.dataset.delCat = cat;
+    delSpan.title = "حذف التصنيف";
+    delSpan.textContent = "×";
+    btn.appendChild(delSpan);
 
     categoryPicker.appendChild(btn);
   });
 
-  // زر البلس لإضافة تصنيف جديد
   const addBtn = document.createElement("button");
   addBtn.type = "button";
   addBtn.className = "add-cat-btn";
@@ -213,38 +252,51 @@ function renderExpenses() {
 
   const catTotals = {};
   categories.forEach(cat => { catTotals[cat] = 0; });
+  let generalTotal = 0;
   let monthTotal = 0;
 
   monthItems.forEach(item => {
     const cat = getCategory(item);
-    if (catTotals[cat] === undefined) catTotals[cat] = 0;
-    catTotals[cat] += item.amount;
+    if (cat === DEFAULT_CATEGORY) {
+      generalTotal += item.amount;
+    } else {
+      if (catTotals[cat] === undefined) catTotals[cat] = 0;
+      catTotals[cat] += item.amount;
+    }
     monthTotal += item.amount;
   });
 
-  const filterTabs = [
-    { name: "الكل", total: monthTotal },
-    ...categories.map(cat => ({ name: cat, total: catTotals[cat] }))
-  ];
-
+  // نعرض شريط مجاميع التصنيفات فقط إذا كان هناك تصنيفات مضافة
   categoryTotalsEl.innerHTML = "";
-  filterTabs.forEach(tab => {
-    const box = document.createElement("button");
-    box.type = "button";
-    box.className = `cat-total-box ${activeFilter === tab.name ? "active" : ""}`;
-    box.innerHTML = `
-      <span class="cat-total-name">${escapeHtml(tab.name)}</span>
-      <span class="cat-total-val">${formatShort(tab.total)} ₪</span>
-    `;
-    box.addEventListener("click", () => {
-      activeFilter = tab.name;
-      if (tab.name !== "الكل" && editingId === null) {
-        setPickerCategory(tab.name);
-      }
-      renderExpenses();
+  if (categories.length > 0) {
+    const filterTabs = [
+      { name: "الكل", total: monthTotal },
+      ...categories.map(cat => ({ name: cat, total: catTotals[cat] || 0 }))
+    ];
+
+    // نعرض خانة "عام" فقط إذا كان هناك مصاريف محفوظة تحتها
+    if (generalTotal > 0) {
+      filterTabs.push({ name: DEFAULT_CATEGORY, total: generalTotal });
+    }
+
+    filterTabs.forEach(tab => {
+      const box = document.createElement("button");
+      box.type = "button";
+      box.className = `cat-total-box ${activeFilter === tab.name ? "active" : ""}`;
+      box.innerHTML = `
+        <span class="cat-total-name">${escapeHtml(tab.name)}</span>
+        <span class="cat-total-val">${formatShort(tab.total)} ₪</span>
+      `;
+      box.addEventListener("click", () => {
+        activeFilter = tab.name;
+        if (tab.name !== "الكل" && tab.name !== DEFAULT_CATEGORY && editingId === null) {
+          setPickerCategory(tab.name);
+        }
+        renderExpenses();
+      });
+      categoryTotalsEl.appendChild(box);
     });
-    categoryTotalsEl.appendChild(box);
-  });
+  }
 
   const displayed = activeFilter === "الكل"
     ? monthItems
@@ -254,14 +306,29 @@ function renderExpenses() {
 
   currentYearEl.textContent = selectedYear;
   selectedMonthNameEl.textContent = MONTHS[selectedMonth];
-  filterTagEl.textContent = `(${activeFilter})`;
+  filterTagEl.textContent = categories.length > 0 ? `(${activeFilter})` : "";
   totalAmountEl.textContent = `${displayedTotal.toFixed(2)} ₪`;
   itemsCountEl.textContent = displayed.length;
+
+  // رسالة الترحيب للمستخدم الجديد (لا توجد مصاريف ولا تصنيفات بعد)
+  if (expenses.length === 0 && categories.length === 0) {
+    expensesListEl.innerHTML = `
+      <div class="welcome-card">
+        <h3>أهلاً بك في "مصاريفي" 👋</h3>
+        <p>رتّب مصاريفك بسهولة وبدون إنترنت:</p>
+        <ul>
+          <li>• <strong>تنظيم بالتصنيفات (اختياري):</strong> اضغط على زر <strong>"+ إضافة تصنيف جديد"</strong> بالأسفل لإضافة تصنيفاتك الخاصة (مثل: البيت، مواصلات، شخصي، أو أسماء).</li>
+          <li>• <strong>إضافة سريعة:</strong> يمكنك البدء فوراً بكتابة المصروف والمبلغ من الأسفل، وسيُحفظ تلقائياً تحت تصنيف <strong>"عام"</strong>.</li>
+        </ul>
+      </div>
+    `;
+    return;
+  }
 
   if (displayed.length === 0) {
     const label = activeFilter === "الكل"
       ? `لا توجد مصاريف مسجلة في ${MONTHS[selectedMonth]} ${selectedYear}.`
-      : `لا توجد مصاريف لصنف "${escapeHtml(activeFilter)}" في ${MONTHS[selectedMonth]}.`;
+      : `لا توجد مصاريف لتصنيف "${escapeHtml(activeFilter)}" في ${MONTHS[selectedMonth]}.`;
     expensesListEl.innerHTML = `
       <div class="empty-state">
         ${label}<br>
@@ -299,7 +366,7 @@ function renderApp() {
   renderExpenses();
 }
 
-// 5. اختيار الصنف أو حذف تصنيف مضاف
+// 5. اختيار التصنيف أو حذفه
 categoryPicker.addEventListener("click", (e) => {
   const delBtn = e.target.closest(".cat-del-btn");
   if (delBtn) {
@@ -321,12 +388,14 @@ expenseForm.addEventListener("submit", (e) => {
   const amount = parseFloat(amountInput.value);
   if (!title || isNaN(amount) || amount <= 0) return;
 
+  const activeCat = categories.includes(selectedCategory) ? selectedCategory : DEFAULT_CATEGORY;
+
   if (editingId !== null) {
     const target = expenses.find(item => item.id === editingId);
     if (target) {
       target.title = title;
       target.amount = amount;
-      target.category = selectedCategory;
+      target.category = activeCat;
     }
     cancelEditMode();
   } else {
@@ -336,7 +405,7 @@ expenseForm.addEventListener("submit", (e) => {
       id: Date.now(),
       title: title,
       amount: amount,
-      category: selectedCategory,
+      category: activeCat,
       monthKey: getMonthKey(selectedYear, selectedMonth),
       date: dateLabel
     });
@@ -417,7 +486,7 @@ exportBtn.addEventListener("click", () => {
     return;
   }
 
-  const headers = ["التاريخ", "الشهر", "الصنف", "الوصف", "المبلغ"];
+  const headers = ["التاريخ", "الشهر", "التصنيف", "الوصف", "المبلغ"];
   const rows = expenses.map(item => [
     csvEscape(item.date),
     csvEscape(item.monthKey),
@@ -439,7 +508,7 @@ exportBtn.addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
-// استعادة نسخة احتياطية مع اكتشاف الأصناف الجديدة تلقائياً
+// استعادة نسخة احتياطية مع اكتشاف التصنيفات تلقائياً
 importBtn.addEventListener("click", () => {
   importFile.click();
 });
@@ -489,7 +558,7 @@ importFile.addEventListener("change", (e) => {
             id: Date.now() + i,
             date: cols[0],
             monthKey: cols[1],
-            category: cols[2] || categories[0],
+            category: cols[2] || DEFAULT_CATEGORY,
             title: cols[3],
             amount: amount
           });
@@ -504,7 +573,7 @@ importFile.addEventListener("change", (e) => {
       if (confirm(`تم العثور على ${imported.length} بند. هل تريد استبدال البيانات الحالية بهذه النسخة؟`)) {
         imported.forEach(item => {
           const cat = item.category && item.category.trim();
-          if (cat && cat !== "الكل" && !categories.includes(cat)) {
+          if (cat && cat !== "الكل" && cat !== DEFAULT_CATEGORY && !categories.includes(cat)) {
             categories.push(cat);
           }
         });
@@ -512,6 +581,7 @@ importFile.addEventListener("change", (e) => {
 
         expenses = imported;
         saveExpenses();
+        selectedCategory = categories.length > 0 ? categories[0] : DEFAULT_CATEGORY;
         cancelEditMode();
         activeFilter = "الكل";
         renderApp();

@@ -161,18 +161,18 @@ body {
   opacity: 0.9;
 }
 
-/* شبكة مجاميع الأصناف الثلاثة */
+/* شبكة مجاميع الأصناف (الكل + 3 أصناف) */
 .category-totals {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
 }
 
 .cat-total-box {
   background: rgba(255, 255, 255, 0.14);
   border: 1.5px solid transparent;
   border-radius: 10px;
-  padding: 6px 4px;
+  padding: 6px 2px;
   text-align: center;
   color: #ffffff;
   cursor: pointer;
@@ -187,14 +187,14 @@ body {
 
 .cat-total-name {
   display: block;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   opacity: 0.9;
   margin-bottom: 2px;
 }
 
 .cat-total-val {
   display: block;
-  font-size: 0.88rem;
+  font-size: 0.78rem;
   font-weight: 700;
 }
 

@@ -107,36 +107,51 @@ function renderMonths() {
   }
 }
 
+function formatShort(num) {
+  return Number.isInteger(num) ? num : num.toFixed(2);
+}
+
 function renderExpenses() {
   const currentKey = getMonthKey(selectedYear, selectedMonth);
   const monthItems = expenses.filter(item => item.monthKey === currentKey);
 
-  // حساب مجموع كل صنف في هذا الشهر
+  // حساب مجموع كل صنف + المجموع الكلي للشهر
   const catTotals = { "البيت": 0, "كريم": 0, "طارق": 0 };
+  let monthTotal = 0;
+
   monthItems.forEach(item => {
     const cat = getCategory(item);
     catTotals[cat] += item.amount;
+    monthTotal += item.amount;
   });
 
-  // رسم خانات مجاميع الأصناف الثلاثة
+  // بناء التبويبات الأربعة: الكل + الأصناف الثلاثة
+  const filterTabs = [
+    { name: "الكل", total: monthTotal },
+    ...CATEGORIES.map(cat => ({ name: cat, total: catTotals[cat] }))
+  ];
+
   categoryTotalsEl.innerHTML = "";
-  CATEGORIES.forEach(cat => {
+  filterTabs.forEach(tab => {
     const box = document.createElement("button");
     box.type = "button";
-    box.className = `cat-total-box ${activeFilter === cat ? "active" : ""}`;
+    box.className = `cat-total-box ${activeFilter === tab.name ? "active" : ""}`;
     box.innerHTML = `
-      <span class="cat-total-name">${cat}</span>
-      <span class="cat-total-val">${catTotals[cat].toFixed(2)} ₪</span>
+      <span class="cat-total-name">${tab.name}</span>
+      <span class="cat-total-val">${formatShort(tab.total)} ₪</span>
     `;
     box.addEventListener("click", () => {
-      // ضغط أول يفلتر، ضغط ثاني يرجّع الكل
-      activeFilter = activeFilter === cat ? "الكل" : cat;
+      activeFilter = tab.name;
+      // مزامنة تلقائية مع شريط الإضافة إذا لم يكن في وضع التعديل
+      if (tab.name !== "الكل" && editingId === null) {
+        setPickerCategory(tab.name);
+      }
       renderExpenses();
     });
     categoryTotalsEl.appendChild(box);
   });
 
-  // فلترة القائمة المعروضة إذا كان هناك صنف محدد
+  // فلترة القائمة المعروضة حسب التبويب المختار
   const displayed = activeFilter === "الكل"
     ? monthItems
     : monthItems.filter(item => getCategory(item) === activeFilter);
@@ -145,7 +160,7 @@ function renderExpenses() {
 
   currentYearEl.textContent = selectedYear;
   selectedMonthNameEl.textContent = MONTHS[selectedMonth];
-  filterTagEl.textContent = activeFilter === "الكل" ? "" : `(${activeFilter})`;
+  filterTagEl.textContent = `(${activeFilter})`;
   totalAmountEl.textContent = `${displayedTotal.toFixed(2)} ₪`;
   itemsCountEl.textContent = displayed.length;
 

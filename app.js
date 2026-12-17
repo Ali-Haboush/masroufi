@@ -1,10 +1,17 @@
-// 1. الثوابت والبيانات الأساسية (State)
+// 1. الثوابت والبيانات الأساسية
 const MONTHS = [
   "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
 ];
 
-const STORAGE_KEY = "masroufi_expenses_v1";
+const CATEGORIES = ["البيت", "كريم", "طارق"];
+const CAT_CLASSES = {
+  "البيت": "cat-home",
+  "كريم": "cat-karim",
+  "طارق": "cat-tareq"
+};
+
+const STORAGE_KEY = "masroufi_expenses_v1"; // نفس المفتاح للحفاظ على البيانات القديمة
 const THEME_KEY = "masroufi_theme";
 
 let expenses = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
@@ -13,9 +20,10 @@ const today = new Date();
 let selectedYear = today.getFullYear();
 let selectedMonth = today.getMonth();
 
-// متغيرات جديدة لإدارة التعديل والتراجع
+let selectedCategory = "البيت"; // الصنف المختار للإضافة
+let activeFilter = "الكل";      // الفلتر النشط للعرض
 let editingId = null;
-let lastDeleted = null; // يحفظ { item, index }
+let lastDeleted = null;
 let undoTimer = null;
 
 // 2. ربط عناصر الـ HTML
@@ -24,16 +32,18 @@ const prevYearBtn = document.getElementById("prevYearBtn");
 const nextYearBtn = document.getElementById("nextYearBtn");
 const monthsBar = document.getElementById("monthsBar");
 const selectedMonthNameEl = document.getElementById("selectedMonthName");
+const filterTagEl = document.getElementById("filterTag");
 const totalAmountEl = document.getElementById("totalAmount");
 const itemsCountEl = document.getElementById("itemsCount");
+const categoryTotalsEl = document.getElementById("categoryTotals");
 const expensesListEl = document.getElementById("expensesList");
 const expenseForm = document.getElementById("expenseForm");
+const categoryPicker = document.getElementById("categoryPicker");
 const titleInput = document.getElementById("titleInput");
 const amountInput = document.getElementById("amountInput");
 const submitBtn = document.getElementById("submitBtn");
 const themeToggle = document.getElementById("themeToggle");
 
-// عناصر التراجع والنسخ الاحتياطي
 const undoToast = document.getElementById("undoToast");
 const undoBtn = document.getElementById("undoBtn");
 const exportBtn = document.getElementById("exportBtn");
@@ -56,7 +66,17 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
-// إلغاء وضع التعديل وإرجاع شريط الإضافة لوضعه الطبيعي
+function getCategory(item) {
+  return CATEGORIES.includes(item.category) ? item.category : "البيت";
+}
+
+function setPickerCategory(cat) {
+  selectedCategory = cat;
+  categoryPicker.querySelectorAll(".cat-pill").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.cat === cat);
+  });
+}
+
 function cancelEditMode() {
   editingId = null;
   submitBtn.textContent = "+";
@@ -74,6 +94,7 @@ function renderMonths() {
     btn.textContent = name;
     btn.addEventListener("click", () => {
       selectedMonth = index;
+      activeFilter = "الكل";
       cancelEditMode();
       renderApp();
     });
@@ -88,18 +109,53 @@ function renderMonths() {
 
 function renderExpenses() {
   const currentKey = getMonthKey(selectedYear, selectedMonth);
-  const filtered = expenses.filter(item => item.monthKey === currentKey);
-  const total = filtered.reduce((sum, item) => sum + item.amount, 0);
+  const monthItems = expenses.filter(item => item.monthKey === currentKey);
+
+  // حساب مجموع كل صنف في هذا الشهر
+  const catTotals = { "البيت": 0, "كريم": 0, "طارق": 0 };
+  monthItems.forEach(item => {
+    const cat = getCategory(item);
+    catTotals[cat] += item.amount;
+  });
+
+  // رسم خانات مجاميع الأصناف الثلاثة
+  categoryTotalsEl.innerHTML = "";
+  CATEGORIES.forEach(cat => {
+    const box = document.createElement("button");
+    box.type = "button";
+    box.className = `cat-total-box ${activeFilter === cat ? "active" : ""}`;
+    box.innerHTML = `
+      <span class="cat-total-name">${cat}</span>
+      <span class="cat-total-val">${catTotals[cat].toFixed(2)} ₪</span>
+    `;
+    box.addEventListener("click", () => {
+      // ضغط أول يفلتر، ضغط ثاني يرجّع الكل
+      activeFilter = activeFilter === cat ? "الكل" : cat;
+      renderExpenses();
+    });
+    categoryTotalsEl.appendChild(box);
+  });
+
+  // فلترة القائمة المعروضة إذا كان هناك صنف محدد
+  const displayed = activeFilter === "الكل"
+    ? monthItems
+    : monthItems.filter(item => getCategory(item) === activeFilter);
+
+  const displayedTotal = displayed.reduce((sum, item) => sum + item.amount, 0);
 
   currentYearEl.textContent = selectedYear;
   selectedMonthNameEl.textContent = MONTHS[selectedMonth];
-  totalAmountEl.textContent = `${total.toFixed(2)} ₪`;
-  itemsCountEl.textContent = filtered.length;
+  filterTagEl.textContent = activeFilter === "الكل" ? "" : `(${activeFilter})`;
+  totalAmountEl.textContent = `${displayedTotal.toFixed(2)} ₪`;
+  itemsCountEl.textContent = displayed.length;
 
-  if (filtered.length === 0) {
+  if (displayed.length === 0) {
+    const label = activeFilter === "الكل"
+      ? `لا توجد مصاريف مسجلة في ${MONTHS[selectedMonth]} ${selectedYear}.`
+      : `لا توجد مصاريف لصنف "${activeFilter}" في ${MONTHS[selectedMonth]}.`;
     expensesListEl.innerHTML = `
       <div class="empty-state">
-        لا توجد مصاريف مسجلة في ${MONTHS[selectedMonth]} ${selectedYear}.<br>
+        ${label}<br>
         ابدأ بإضافة أول بند من الأسفل 👇
       </div>
     `;
@@ -107,13 +163,17 @@ function renderExpenses() {
   }
 
   expensesListEl.innerHTML = "";
-  filtered.slice().reverse().forEach(item => {
+  displayed.slice().reverse().forEach(item => {
+    const cat = getCategory(item);
     const card = document.createElement("div");
     card.className = "expense-card";
     card.innerHTML = `
       <div class="expense-info" data-id="${item.id}">
         <div class="expense-title">${escapeHtml(item.title)}</div>
-        <div class="expense-date">${item.date}</div>
+        <div class="expense-meta">
+          <span class="cat-badge ${CAT_CLASSES[cat]}">${cat}</span>
+          <span class="expense-date">${item.date}</span>
+        </div>
       </div>
       <div class="expense-actions">
         <span class="expense-amount">${item.amount.toFixed(2)} ₪</span>
@@ -129,7 +189,14 @@ function renderApp() {
   renderExpenses();
 }
 
-// 5. الإضافة والتعديل
+// 5. اختيار الصنف في شريط الإضافة
+categoryPicker.addEventListener("click", (e) => {
+  const pill = e.target.closest(".cat-pill");
+  if (!pill) return;
+  setPickerCategory(pill.dataset.cat);
+});
+
+// 6. الإضافة والتعديل
 expenseForm.addEventListener("submit", (e) => {
   e.preventDefault();
 
@@ -138,21 +205,21 @@ expenseForm.addEventListener("submit", (e) => {
   if (!title || isNaN(amount) || amount <= 0) return;
 
   if (editingId !== null) {
-    // وضع التعديل: نبحث عن البوكس ونحدّث بياناته فقط مع بقاء تاريخه ومكانه
     const target = expenses.find(item => item.id === editingId);
     if (target) {
       target.title = title;
       target.amount = amount;
+      target.category = selectedCategory;
     }
     cancelEditMode();
   } else {
-    // وضع الإضافة العادي
     const now = new Date();
     const dateLabel = `${now.getDate()} ${MONTHS[now.getMonth()]}`;
     expenses.push({
       id: Date.now(),
       title: title,
       amount: amount,
+      category: selectedCategory,
       monthKey: getMonthKey(selectedYear, selectedMonth),
       date: dateLabel
     });
@@ -165,19 +232,16 @@ expenseForm.addEventListener("submit", (e) => {
   titleInput.focus();
 });
 
-// 6. الضغط على البوكس (للتعديل) أو على سلة المهملات (للحذف مع تراجع)
+// 7. التعديل والحذف مع التراجع
 expensesListEl.addEventListener("click", (e) => {
-  // أولاً: فحص زر الحذف
   const deleteBtn = e.target.closest(".delete-btn");
   if (deleteBtn) {
     const id = Number(deleteBtn.dataset.id);
     const index = expenses.findIndex(item => item.id === id);
     if (index === -1) return;
 
-    // إذا كان البوكس المحذوف مفتوحاً للتعديل حالياً، نلغي وضع التعديل
     if (editingId === id) cancelEditMode();
 
-    // نحفظ النسخة المحذوفة ومكانها مؤقتاً للتراجع
     const [removedItem] = expenses.splice(index, 1);
     lastDeleted = { item: removedItem, index };
 
@@ -187,7 +251,6 @@ expensesListEl.addEventListener("click", (e) => {
     return;
   }
 
-  // ثانياً: فحص الضغط على البوكس نفسه للتعديل
   const infoBox = e.target.closest(".expense-info");
   if (infoBox) {
     const id = Number(infoBox.dataset.id);
@@ -197,13 +260,13 @@ expensesListEl.addEventListener("click", (e) => {
     editingId = id;
     titleInput.value = target.title;
     amountInput.value = target.amount;
+    setPickerCategory(getCategory(target));
     submitBtn.textContent = "✓";
-    submitBtn.style.background = "#d97706"; // لون برتقالي هادئ لتمييز وضع التعديل
+    submitBtn.style.background = "#d97706";
     titleInput.focus();
   }
 });
 
-// إظهار شريط التراجع لمدة 4 ثوانٍ
 function showUndoToast() {
   clearTimeout(undoTimer);
   undoToast.classList.remove("hidden");
@@ -214,11 +277,8 @@ function showUndoToast() {
   }, 4000);
 }
 
-// تنفيذ التراجع عند الضغط على الزر
 undoBtn.addEventListener("click", () => {
   if (!lastDeleted) return;
-
-  // نرجع العنصر إلى نفس مكانه الأصلي بالضبط باستخدام splice
   expenses.splice(lastDeleted.index, 0, lastDeleted.item);
   lastDeleted = null;
   clearTimeout(undoTimer);
@@ -228,29 +288,67 @@ undoBtn.addEventListener("click", () => {
   renderExpenses();
 });
 
-// 7. النسخ الاحتياطي والاستعادة (Export & Import JSON)
+// 8. تصدير ملف إكسل (CSV بترميز عربي سليم UTF-8 BOM)
+function csvEscape(value) {
+  const str = String(value ?? "");
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
 exportBtn.addEventListener("click", () => {
   if (expenses.length === 0) {
     alert("لا توجد بيانات لتصديرها حالياً.");
     return;
   }
 
-  const dataStr = JSON.stringify(expenses, null, 2);
-  const blob = new Blob([dataStr], { type: "application/json" });
+  const headers = ["التاريخ", "الشهر", "الصنف", "الوصف", "المبلغ"];
+  const rows = expenses.map(item => [
+    csvEscape(item.date),
+    csvEscape(item.monthKey),
+    csvEscape(getCategory(item)),
+    csvEscape(item.title),
+    item.amount
+  ].join(","));
+
+  // \uFEFF هو مفتاح دعم اللغة العربية في برنامج إكسل
+  const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
 
   const a = document.createElement("a");
   const dateTag = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `masroufi-backup-${dateTag}.json`;
+  a.download = `مصاريفي-${dateTag}.csv`;
   a.click();
 
   URL.revokeObjectURL(url);
 });
 
+// استعادة نسخة احتياطية (يدعم ملف الإكسل CSV والـ JSON القديم)
 importBtn.addEventListener("click", () => {
-  importFile.click(); // نضغط على حقل الملفات المخفي برمجياً
+  importFile.click();
 });
+
+function parseCsvLine(line) {
+  const result = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"' && line[i + 1] === '"') {
+      current += '"';
+      i++;
+    } else if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (ch === "," && !inQuotes) {
+      result.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
 
 importFile.addEventListener("change", (e) => {
   const file = e.target.files[0];
@@ -259,15 +357,32 @@ importFile.addEventListener("change", (e) => {
   const reader = new FileReader();
   reader.onload = (event) => {
     try {
-      const imported = JSON.parse(event.target.result);
+      const text = event.target.result.replace(/^\uFEFF/, "").trim();
+      let imported = [];
 
-      // فحص أمان للتأكد أن الملف فعلاً مصفوفة مصاريف صالحة
-      const isValid = Array.isArray(imported) && imported.every(
-        item => item.id && item.title && typeof item.amount === "number" && item.monthKey
-      );
+      if (file.name.endsWith(".json") || text.startsWith("[")) {
+        imported = JSON.parse(text);
+      } else {
+        const lines = text.split(/\r?\n/).filter(l => l.trim() !== "");
+        // تخطي سطر العناوين الأول
+        for (let i = 1; i < lines.length; i++) {
+          const cols = parseCsvLine(lines[i]);
+          if (cols.length < 5) continue;
+          const amount = parseFloat(cols[4]);
+          if (isNaN(amount)) continue;
+          imported.push({
+            id: Date.now() + i,
+            date: cols[0],
+            monthKey: cols[1],
+            category: CATEGORIES.includes(cols[2]) ? cols[2] : "البيت",
+            title: cols[3],
+            amount: amount
+          });
+        }
+      }
 
-      if (!isValid) {
-        alert("الملف غير صالح أو تالف.");
+      if (!Array.isArray(imported) || imported.length === 0) {
+        alert("الملف فارغ أو غير صالح.");
         return;
       }
 
@@ -275,27 +390,30 @@ importFile.addEventListener("change", (e) => {
         expenses = imported;
         saveExpenses();
         cancelEditMode();
+        activeFilter = "الكل";
         renderApp();
-        alert("تمت استعادة النسخة الاحتياطية بنجاح!");
+        alert("تمت استعادة البيانات بنجاح!");
       }
     } catch {
-      alert("تعذّر قراءة الملف. تأكد أنه ملف نسخة احتياطية بصيغة JSON.");
+      alert("تعذّر قراءة الملف. تأكد أنه ملف إكسل (CSV) مصدّر من التطبيق.");
     } finally {
-      importFile.value = ""; // تصفير الحقل للسماح باختيار نفس الملف مجدداً لاحقاً
+      importFile.value = "";
     }
   };
-  reader.readAsText(file);
+  reader.readAsText(file, "UTF-8");
 });
 
-// 8. التنقل بين السنوات والوضع الليلي
+// 9. التنقل بين السنوات والوضع الليلي
 prevYearBtn.addEventListener("click", () => {
   selectedYear--;
+  activeFilter = "الكل";
   cancelEditMode();
   renderApp();
 });
 
 nextYearBtn.addEventListener("click", () => {
   selectedYear++;
+  activeFilter = "الكل";
   cancelEditMode();
   renderApp();
 });
@@ -321,11 +439,10 @@ themeToggle.addEventListener("click", () => {
   }
 });
 
-// 9. تشغيل التطبيق
+// 10. تشغيل التطبيق + محرك الأوفلاين
 initTheme();
 renderApp();
 
-// تسجيل Service Worker للعمل بدون إنترنت
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});

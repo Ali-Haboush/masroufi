@@ -6,12 +6,11 @@
   <meta name="theme-color" content="#0f766e">
   <title>مصاريفي</title>
   <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-  <!-- 1. الرأس الثابت: السنة، الأزرار السريعة، شريط الشهور، وملخص الشهر -->
   <header class="app-header">
     <div class="top-bar">
       <div class="year-selector">
@@ -21,59 +20,65 @@
       </div>
 
       <div class="header-actions">
-        <button id="exportBtn" title="نسخ احتياطي">⬇️</button>
+        <button id="exportBtn" title="تحميل ملف إكسل">📊</button>
         <button id="importBtn" title="استعادة نسخة">⬆️</button>
-        <input type="file" id="importFile" accept=".json" hidden>
+        <input type="file" id="importFile" accept=".csv,.json" hidden>
         <button id="themeToggle" title="الوضع الليلي">🌙</button>
       </div>
     </div>
 
-    <!-- شريط الشهور: سنقوم بتوليده ديناميكياً بالـ JS -->
     <nav id="monthsBar" class="months-bar" aria-label="شهور السنة"></nav>
 
-    <!-- بطاقة ملخص الشهر -->
     <section class="summary-card">
-      <div>
-        <span class="summary-label">إجمالي <strong id="selectedMonthName">ديسمبر</strong></span>
-        <h1 id="totalAmount">0.00 ₪</h1>
+      <div class="summary-top">
+        <div>
+          <span class="summary-label">إجمالي <strong id="selectedMonthName">ديسمبر</strong> <span id="filterTag"></span></span>
+          <h1 id="totalAmount">0.00 ₪</h1>
+        </div>
+        <div class="summary-count">
+          <span id="itemsCount">0</span>
+          <small>عملية</small>
+        </div>
       </div>
-      <div class="summary-count">
-        <span id="itemsCount">0</span>
-        <small>عملية</small>
-      </div>
+
+      <!-- مجاميع الأصناف الثلاثة (قابلة للضغط للفلترة) -->
+      <div id="categoryTotals" class="category-totals"></div>
     </section>
   </header>
 
-  <!-- 2. المنطقة الوسطى: قائمة البوكسات -->
-  <main id="expensesList" class="expenses-list">
-    <!-- البوكسات ستظهر هنا عبر الجافاسكربت -->
-  </main>
+  <main id="expensesList" class="expenses-list"></main>
 
-  <!-- 3. شريط التراجع (يظهر مؤقتاً عند الحذف) -->
   <div id="undoToast" class="undo-toast hidden">
     <span>تم حذف البند</span>
     <button id="undoBtn">تراجع</button>
   </div>
 
-  <!-- 4. شريط الإضافة السريع (في منطقة الإبهام أسفل الشاشة) -->
+  <!-- شريط الإضافة مع اختيار الصنف -->
   <form id="expenseForm" class="add-bar">
-    <input 
-      type="text" 
-      id="titleInput" 
-      placeholder="شو صرفت؟ (لحمة، مواصلات...)" 
-      required 
-      autocomplete="off"
-    >
-    <input 
-      type="number" 
-      id="amountInput" 
-      placeholder="المبلغ" 
-      inputmode="decimal" 
-      step="any" 
-      min="0.01" 
-      required
-    >
-    <button type="submit" id="submitBtn" aria-label="إضافة">+</button>
+    <div class="category-picker" id="categoryPicker">
+      <button type="button" class="cat-pill active" data-cat="البيت">🏠 البيت</button>
+      <button type="button" class="cat-pill" data-cat="كريم">👤 كريم</button>
+      <button type="button" class="cat-pill" data-cat="طارق">👤 طارق</button>
+    </div>
+    <div class="add-inputs">
+      <input 
+        type="text" 
+        id="titleInput" 
+        placeholder="شو صرفت؟ (لحمة، مواصلات...)" 
+        required 
+        autocomplete="off"
+      >
+      <input 
+        type="number" 
+        id="amountInput" 
+        placeholder="المبلغ" 
+        inputmode="decimal" 
+        step="any" 
+        min="0.01" 
+        required
+      >
+      <button type="submit" id="submitBtn" aria-label="إضافة">+</button>
+    </div>
   </form>
 
   <script src="app.js"></script>
